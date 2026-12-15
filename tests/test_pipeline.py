@@ -71,3 +71,25 @@ def test_lipsync_check_catches_frozen_mouth(tmp_path):
     matched = A.load(pdir / "intro_original.wav")
     assert lipsync_score(intro, matched) > 0.5
     assert lipsync_score(intro, other) < lipsync_score(intro, matched)
+
+
+def test_composite_removes_whole_frame_colour_drift(tmp_path):
+    """MuseTalk output is slightly darker everywhere; only the mouth area may come from it."""
+    import numpy as np
+    from greeting.video import composite_mouth
+    from tests.fakes import MOUTH
+
+    s = Settings()
+    pdir = make_presenter(tmp_path, s)
+    orig = read_frames(pdir / "intro.mp4")
+    named = []
+    for i, f in enumerate(orig):
+        g = (f.astype(np.int16) - 4).clip(0, 255).astype(np.uint8)      # whole frame 4 levels darker
+        x0, y0, x1, y1 = MOUTH
+        g[y0:y1, x0:x1] = 30 if i % 4 < 2 else 200                       # mouth changes
+        named.append(g)
+    out = composite_mouth(named, orig)
+    wall = [abs(float(o[:40].mean()) - float(b[:40].mean())) for o, b in zip(out, orig)]
+    assert max(wall) < 0.5                                               # background = original
+    x0, y0, x1, y1 = MOUTH
+    assert abs(float(out[0][y0 + 5:y1 - 5, x0 + 5:x1 - 5].mean()) - float(orig[0][y0 + 5:y1 - 5, x0 + 5:x1 - 5].mean())) > 20

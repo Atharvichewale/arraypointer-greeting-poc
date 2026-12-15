@@ -108,16 +108,16 @@ def heard_ok(transcript: str, name: Name, min_score: int = 80) -> tuple[bool, in
     return best >= min_score, best
 
 
-def locate(words: list[dict], name: Name, min_score: int = 80) -> tuple[bool, int, float | None]:
+def locate(words: list[dict], name: Name, min_score: int = 80) -> tuple[bool, int, float | None, float | None]:
     """Find the name in ASR word timings [{'text','start','end'}].
 
-    Returns (found, score, end_time_of_name). The name must start at word 1 or 2,
+    Returns (found, score, end_time_of_name, start_time_of_next_word). The name must start at word 1 or 2,
     right after the greeting, so takes like "Next slide, <name>" are rejected.
     """
     from rapidfuzz import fuzz
 
-    ws = [w for w in words[:4] if w.get("text") and w.get("end") is not None]
-    best, best_end = 0, None
+    ws = [w for w in words[:5] if w.get("text") and w.get("end") is not None]
+    best, best_end, best_next = 0, None, None
     for i in range(min(2, len(ws))):          # name must start as word 1 or 2 ("Hi <name>")
         for j in range(i + 1, min(len(ws), i + 3) + 1):
             c = phonetic("".join(w["text"] for w in ws[i:j]))
@@ -127,4 +127,5 @@ def locate(words: list[dict], name: Name, min_score: int = 80) -> tuple[bool, in
                 sc = int(fuzz.ratio(target, c))
                 if sc > best:
                     best, best_end = sc, float(ws[j - 1]["end"])
-    return best >= min_score, best, best_end
+                    best_next = float(ws[j]["start"]) if j < len(ws) and ws[j].get("start") is not None else None
+    return best >= min_score, best, best_end, best_next

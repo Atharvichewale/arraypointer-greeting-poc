@@ -90,13 +90,17 @@ def test_sound_alike_matching():
 def test_locate_name_in_word_timings():
     n = names.parse("Rutuja", {"rutuja": "Ru-tu-ja"})
     w = lambda *xs: [{"text": t, "start": a, "end": b} for t, a, b in xs]  # noqa: E731
-    found, score, end = names.locate(w(("Hi", 0.0, 0.3), ("Rootuja,", 0.32, 0.9), ("it", 1.1, 1.2)), n)
-    assert found and end == 0.9
+    found, score, end, nxt = names.locate(w(("Hi", 0.0, 0.3), ("Rootuja,", 0.32, 0.9), ("it", 1.1, 1.2)), n)
+    assert found and end == 0.9 and nxt == 1.1
     assert not names.locate(w(("Next", 0, .3), ("slide,", .3, .6), ("Utuja.", .6, 1.0)), n)[0]
 
 
 def test_cut_after_finds_the_pause():
     sr = A.SR
-    y = np.concatenate([speechlike(0.8), np.zeros(int(0.2 * sr), np.float32), speechlike(1.0, 3)])
-    out = A.cut_after(y, 0.78)                    # ASR says the name ends at 0.78 s
-    assert 0.8 <= len(out) / sr <= 0.95           # cut lands in the silence, not mid-word
+    # "name" with a short internal dip (stop consonant), then a 0.2 s pause, then the next word
+    name = np.concatenate([speechlike(0.4), np.zeros(int(0.03 * sr), np.float32), speechlike(0.4, 5)])
+    y = np.concatenate([name, np.zeros(int(0.2 * sr), np.float32), speechlike(1.0, 3)])
+    name_end = len(name) / sr                     # 0.83 s
+    # ASR says the name ends 0.15 s too early, next word starts at the right place
+    out = A.cut_after(y, name_end - 0.15, t_next=name_end + 0.2)
+    assert name_end <= len(out) / sr <= name_end + 0.2, len(out) / sr   # cut inside the pause

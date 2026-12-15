@@ -109,6 +109,49 @@ def conform_frames(frames: list[np.ndarray], n: int, fallback: list[np.ndarray])
     return frames
 
 
+def mouth_mask(named: list[np.ndarray], original: list[np.ndarray], thresh: float = 6.0,
+               feather: int = 31) -> np.ndarray:
+    """Soft mask (0..1, float32 HxW) of the region the lip model actually changed.
+
+    A whole-frame brightness/colour drift (MuseTalk re-encodes every frame) is removed
+    first, so only the mouth/jaw area remains.
+    """
+    acc = None
+    for a, b in zip(named, original):
+        d = cv2.absdiff(cv2.cvtColor(a, cv2.COLOR_BGR2GRAY), cv2.cvtColor(b, cv2.COLOR_BGR2GRAY)).astype(np.float32)
+        d -= float(np.median(d))                               # remove global shift
+        acc = d if acc is None else np.maximum(acc, d)
+    m = (cv2.GaussianBlur(acc, (0, 0), 3) > thresh).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(m)
+    if n <= 1:
+        return np.zeros(m.shape, np.float32)
+    keep = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))     # largest changed blob = mouth/jaw
+    m = (lab == keep).astype(np.uint8)
+    pts = cv2.findNonZero(m)
+    hull = cv2.convexHull(pts)
+    m = np.zeros_like(m)
+    cv2.fillConvexPoly(m, hull, 1)
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)))
+    return cv2.GaussianBlur(m.astype(np.float32), (0, 0), feather / 3)
+
+
+def composite_mouth(named: list[np.ndarray], original: list[np.ndarray]) -> list[np.ndarray]:
+    """Original frame everywhere, lip-model frame only inside the (feathered) mouth mask,
+    with the lip-model colours shifted to match the original around the mask edge."""
+    M = mouth_mask(named, original)
+    if M.max() <= 0:
+        return [o.copy() for o in original]
+    ring = (M > 0.05) & (M < 0.6)
+    M3 = M[..., None]
+    out = []
+    for a, b in zip(named, original):
+        af = a.astype(np.float32)
+        if ring.any():
+            af += (b[ring].astype(np.float32).mean(0) - a[ring].astype(np.float32).mean(0))
+        out.append(np.clip(af * M3 + b.astype(np.float32) * (1 - M3), 0, 255).astype(np.uint8))
+    return out
+
+
 def blend_tail(named: list[np.ndarray], original: list[np.ndarray], k: int) -> list[np.ndarray]:
     """Cross-fade the last k frames of the named intro back to the original intro frames,
     so the frame at the cut is (almost) exactly the original one."""
@@ -128,6 +171,7 @@ def assemble(named_intro: list[np.ndarray], greeting_wav: str | Path, presenter_
     pdir = Path(presenter_dir)
     original = read_frames(pdir / "intro.mp4")
     named = conform_frames(named_intro, s.intro_frames, original)
+    named = composite_mouth(named, original)        # no whole-frame colour jump at the cut
     named = blend_tail(named, original, s.crossfade_frames)
     rest = read_frames(pdir / "rest.mp4")
     g = A.load(greeting_wav)

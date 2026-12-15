@@ -88,10 +88,10 @@ def _voice_round(states: list[State], tts: TTSBackend, work: Path, rest_lufs: fl
             continue
         y = A.load(t["wav"])
         if t.get("words"):
-            ok, score, end = names.locate(t["words"], st.name, s.name_match_min)
+            ok, score, end, nxt = names.locate(t["words"], st.name, s.name_match_min)
             if not ok or end is None:
                 continue
-            y = A.cut_after(y, end)              # keep "Hi <name>," only
+            y = A.cut_after(y, end, t_next=nxt)  # keep "Hi <name>," only: cut in the pause before "it"
         else:
             ok, score = names.heard_ok(t.get("transcript") or "", st.name, s.name_match_min)
             if not ok:
