@@ -62,6 +62,18 @@ def musetalk():
     link(m, PATHS.repos / "MuseTalk" / "models")
 
 
+def sdxl():
+    """SDXL base 1.0 (CreativeML OpenRAIL++-M) + fp16-safe VAE, for synthetic presenter faces."""
+    snapshot_download("stabilityai/stable-diffusion-xl-base-1.0", local_dir=W / "sdxl-base",
+                      allow_patterns=["model_index.json", "*/config.json", "*/*.txt", "*/*.json",
+                                      "unet/diffusion_pytorch_model.fp16.safetensors",
+                                      "text_encoder/model.fp16.safetensors",
+                                      "text_encoder_2/model.fp16.safetensors",
+                                      "vae/diffusion_pytorch_model.fp16.safetensors"])
+    snapshot_download("madebyollin/sdxl-vae-fp16-fix", local_dir=W / "sdxl-vae-fp16-fix",
+                      allow_patterns=["config.json", "diffusion_pytorch_model.safetensors"])
+
+
 def echomimic():
     e = W / "echomimic"
     snapshot_download("alibaba-pai/Wan2.1-Fun-V1.1-1.3B-InP", local_dir=e / "Wan2.1-Fun-V1.1-1.3B-InP")
@@ -86,7 +98,7 @@ def link(target: Path, at: Path):
 
 
 JOBS = {"chatterbox": chatterbox, "whisper": whisper, "ditto": ditto,
-        "musetalk": musetalk, "echomimic": echomimic,
+        "musetalk": musetalk, "echomimic": echomimic, "sdxl": sdxl,
         # use when the weights come from an attached Kaggle Dataset (no download)
         "link": lambda: link(W / "musetalk", PATHS.repos / "MuseTalk" / "models")}
 

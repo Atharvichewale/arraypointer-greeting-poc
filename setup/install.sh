@@ -65,6 +65,11 @@ for ENV in "$@"; do
       pipi --no-deps "mmdet==3.1.0" "mmpose==1.1.0"
       pipi json_tricks munkres "xtcocotools==1.14.3" pycocotools shapely terminaltables matplotlib scipy six
       ;;
+    imagegen)
+      mkvenv imagegen 3.10 || continue
+      pipi torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
+      pipi "diffusers==0.31.0" "transformers>=4.44,<4.50" "accelerate>=0.33" safetensors "numpy<2" pillow
+      ;;
     echomimic)
       clone echomimic_v3 https://github.com/antgroup/echomimic_v3 "$ECHOMIMIC_COMMIT"
       mkvenv echomimic 3.10 || continue
@@ -78,7 +83,7 @@ for ENV in "$@"; do
       # face box for the IP mask (repo uses RetinaFace on TensorFlow; CPU build is enough)
       pipi "retina-face==0.0.17" "tensorflow-cpu==2.15.0"
       ;;
-    *) echo "unknown env: $ENV (core|tts|ditto|musetalk|echomimic)"; exit 1 ;;
+    *) echo "unknown env: $ENV (core|tts|ditto|musetalk|imagegen|echomimic)"; exit 1 ;;
   esac
   touch "$ENVS/$ENV/.done"
   echo "[$ENV] done"
