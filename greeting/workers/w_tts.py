@@ -41,11 +41,7 @@ def main(job_path, result_path):
         model = ChatterboxTTS.from_local(job["chatterbox_dir"], device)
     else:
         model = ChatterboxTTS.from_pretrained(device=device)
-    if job.get("voice_ref"):
-        model.prepare_conditionals(job["voice_ref"], exaggeration=job.get("exaggeration", 0.5))
-    elif model.conds is None:
-        raise SystemExit("no voice_ref given and the checkpoint has no built-in voice (conds.pt)")
-    # else: use Chatterbox's built-in synthetic voice
+    model.prepare_conditionals(job["voice_ref"], exaggeration=job.get("exaggeration", 0.5))
     sr = model.sr
     kw = dict(exaggeration=job.get("exaggeration", 0.5), cfg_weight=job.get("cfg_weight", 0.5),
               temperature=job.get("temperature", 0.8))

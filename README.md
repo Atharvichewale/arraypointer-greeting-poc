@@ -13,11 +13,11 @@ image + script ─► Chatterbox voice ─► Ditto      name ─► Chatterbox 
 
 ## Run it on Kaggle
 
-1. **Notebook 00** (`notebooks/00_make_inputs.ipynb`): makes the inputs for you. SDXL generates 3 synthetic presenter faces and Chatterbox's built-in synthetic voice produces `voice.wav`. Import it into Kaggle (File → Import Notebook → GitHub), set *GPU T4 x2* and Internet *On*, run it, then choose *Save Version*.
-   *(Or skip it and upload your own private Dataset `ap-inputs` with `p1.png`, `p2.png`, `p3.png` and `voice.wav`.)*
-2. **Notebook 01** (`notebooks/01_presenter_video.ipynb`): set *GPU T4 x2* and Internet *On*, attach notebook 00's output (Add Input → Your Work), then run it. When you're done, choose *Save Version*.
-3. **Notebook 02** (`02_name_videos.ipynb`): attach notebook 00's and notebook 01's outputs. Run the 5-name smoke test, then the 200-name run (use *Save & Run All* so it runs in the background).
-4. **Notebook 03** (`03_review_and_report.ipynb`, CPU only): builds the blind-review packs and `poc_report.csv`.
+1. **Add Kaggle Secrets** (Add-ons → Secrets): `GITHUB_TOKEN` (a fine-grained token with read access to this repo) and, optionally, `AP_NAME_SALT` (any random string).
+2. **Create a private Dataset `ap-inputs`** with `p1.png`, `p2.png`, `p3.png` (synthetic presenter faces) and `voice.wav` (10–20 s of clean speech, synthetic or with written consent).
+3. **Notebook 01** (`notebooks/01_presenter_video.ipynb`): import it into Kaggle (File → Import Notebook → GitHub). Set Accelerator to *GPU T4 x2* and Internet *On*, attach `ap-inputs`, then run it. When you're done, choose *Save Version*.
+4. **Notebook 02** (`02_name_videos.ipynb`): attach `ap-inputs` plus notebook 01's output. Run the 5-name smoke test, then the 200-name run (use *Save & Run All* so it runs in the background).
+5. **Notebook 03** (`03_review_and_report.ipynb`, CPU only): builds the blind-review packs and `poc_report.csv`.
 
 Each notebook starts by cloning this repo and running `setup/install.sh`, which creates one venv per model under `/tmp/ap/envs`. Expect about 10–15 minutes on a fresh session.
 
@@ -33,7 +33,6 @@ Each notebook starts by cloning this repo and running `setup/install.sh`, which 
 | `greeting/lipsync.py` | MuseTalk 1.5 driver (one model load per batch) |
 | `greeting/workers/` | scripts that run inside the model venvs (Chatterbox+Whisper, Ditto, EchoMimicV3, identity) |
 | `greeting/netmon.py` | records new outbound connections during a run (PoC question 7) |
-| `scripts/make_inputs.py` | synthetic presenter faces (SDXL) + synthetic voice sample |
 | `scripts/presenter.py` | `voice` → `video` → `metrics` → `split` |
 | `scripts/run_names.py` | name batch + single-name latency + summary |
 | `scripts/make_review_set.py` | blind-review folders with hidden answer keys |
@@ -54,5 +53,4 @@ Each notebook starts by cloning this repo and running `setup/install.sh`, which 
 ## Licence watch (check before production)
 - **Ditto**: the code is Apache-2.0. But its `ditto_pytorch/aux_models` include `det_10g.onnx` and `2d106det.onnx`, which are InsightFace detector/landmark models. These are non-commercial: the same issue that excluded LivePortrait in the concept. They would need replacing or licensing.
 - **MuseTalk**: the code is MIT. Its pipeline also uses the DWPose, face-parsing, SD-VAE and Whisper weights, so check each one.
-- **SDXL base 1.0** (CreativeML OpenRAIL++-M): commercial use is allowed, subject to the licence's use restrictions.
 - **Chatterbox** (MIT) keeps its Perth audio watermark, which is left on. **EchoMimicV3** weights: check the model card.
