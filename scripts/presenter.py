@@ -101,8 +101,12 @@ def cmd_metrics(a):
         raise SystemExit("No presenter videos found in out/presenter/ditto or out/presenter/echomimic. "
                          "Run the Ditto cell first and check that it printed ok=True.")
     if id_items:
-        ident = run_worker("tts", "w_identity", {"items": id_items, "every": 25}, P / "identity", gpu=a.gpu)
-        by = {r["id"]: r for r in ident["results"]}
+        try:
+            ident = run_worker("tts", "w_identity", {"items": id_items, "every": 25}, P / "identity", gpu=a.gpu)
+            by = {r["id"]: r for r in ident["results"]}
+        except RuntimeError as e:          # keep the other metrics even if this one fails
+            print("WARNING: identity check failed; identity columns left empty.\n", str(e)[-1500:])
+            by = {}
         for row in rows:
             r = by.get(f"{row['model']}/{row['image']}", {})
             row.update(identity_min=r.get("min_sim"), identity_mean=r.get("mean_sim"),

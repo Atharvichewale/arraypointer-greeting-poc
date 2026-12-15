@@ -35,7 +35,7 @@ pipi() { uv pip install -q -p "$ENVS/$ENV/bin/python" "$@"; }
 # Packages added after the first release; installed into existing envs too (fast no-op if present)
 extras() {
   case "$1" in
-    tts)       echo '"setuptools<81"' ;;
+    tts)       echo '"setuptools<81" "opencv-python-headless<4.12" pillow requests' ;;
     ditto)     echo 'einops "setuptools<81"' ;;
     musetalk)  echo '"setuptools<81"' ;;
     echomimic) echo '"setuptools<81"' ;;
@@ -56,7 +56,7 @@ for ENV in "$@"; do
     tts)
       mkvenv tts 3.11 || { fix_existing; continue; }
       # setuptools<81 provides pkg_resources, needed by Chatterbox's Perth watermarker
-      pipi "chatterbox-tts==0.1.7" "torchvision==0.21.0" "setuptools<81"
+      pipi "chatterbox-tts==0.1.7" "torchvision==0.21.0" "setuptools<81" "opencv-python-headless<4.12" pillow requests
       pipi --no-deps "facenet-pytorch==2.6.0"          # identity-drift metric (MIT)
       "$ENVS/tts/bin/python" -c "import perth; assert perth.PerthImplicitWatermarker is not None, 'Perth watermarker failed to import'"
       ;;
