@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from greeting import names as N  # noqa: E402
 from greeting.config import PATHS, SETTINGS  # noqa: E402
 from greeting.netmon import NetMonitor, is_public  # noqa: E402
-from greeting.pipeline import default_lips, default_tts, process, summarize  # noqa: E402
+from greeting.pipeline import default_ditto_full, default_lips, default_tts, process, summarize  # noqa: E402
 from greeting.weights import paths as wpaths  # noqa: E402
 
 
@@ -30,6 +30,19 @@ def read_names(path: str, limit: int | None) -> list[str]:
     with open(path, newline="", encoding="utf-8") as f:
         rows = [r["name"] for r in csv.DictReader(f) if r.get("name")]
     return rows[:limit] if limit else rows
+
+
+def find_presenter_image(presenter_dir: str) -> str:
+    """The photo the presenter video was made from: <stem>.png/.jpg from the source video name."""
+    import glob
+
+    meta = json.loads((Path(presenter_dir) / "meta.json").read_text())
+    stem = Path(meta.get("source_video", "p1.mp4")).stem
+    for pat in (f"/kaggle/input/**/{stem}.png", f"/kaggle/input/**/{stem}.jpg", f"**/{stem}.png"):
+        hits = sorted(glob.glob(pat, recursive=True))
+        if hits:
+            return hits[0]
+    raise SystemExit(f"presenter photo {stem}.png not found; pass --image /path/to/{stem}.png")
 
 
 def main():
@@ -43,6 +56,10 @@ def main():
     ap.add_argument("--single", type=int, default=0, help="also time N names one at a time")
     ap.add_argument("--lip-gpu", type=int, default=0)
     ap.add_argument("--tts-gpu", type=int, default=1)
+    ap.add_argument("--mode", choices=["musetalk", "ditto"], default="musetalk",
+                    help="musetalk: redraw lips on the 2.8 s greeting slot and splice; "
+                         "ditto: Ditto makes the whole video per name (no splice)")
+    ap.add_argument("--image", help="presenter photo for --mode ditto (default: found from the presenter video name)")
     a = ap.parse_args()
 
     out = PATHS.names / a.run
@@ -51,7 +68,13 @@ def main():
     pron = N.load_pronunciations(a.pron)
     w = wpaths() | {"tts_gpu": a.tts_gpu}
     tts = default_tts(a.voice_ref, w)
-    lips = default_lips(a.presenter, str(out / "work" / "musetalk"), gpu=a.lip_gpu)
+    if a.mode == "ditto":
+        image = a.image or find_presenter_image(a.presenter)
+        print("presenter image:", image)
+        make_lips = lambda d: default_ditto_full(a.presenter, image, str(d / "work" / "ditto"), w, gpu=a.lip_gpu)  # noqa: E731
+    else:
+        make_lips = lambda d: default_lips(a.presenter, str(d / "work" / "musetalk"), gpu=a.lip_gpu)  # noqa: E731
+    lips = make_lips(out)
 
     with NetMonitor() as net:
         records, log = process(raw, a.presenter, out, tts, lips, pron, SETTINGS)
@@ -63,9 +86,7 @@ def main():
         for i, nm in enumerate(raw[: a.single]):
             sub = out / "single" / f"n{i}"
             t0 = time.time()
-            recs, _ = process([nm], a.presenter, sub, tts,
-                              default_lips(a.presenter, str(sub / "work" / "musetalk"), gpu=a.lip_gpu),
-                              pron, SETTINGS)
+            recs, _ = process([nm], a.presenter, sub, tts, make_lips(sub), pron, SETTINGS)
             single.append({"i": i, "seconds": round(time.time() - t0, 1), "status": recs[0]["status"],
                            "code": recs[0]["code"]})
 

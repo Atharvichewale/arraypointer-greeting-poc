@@ -67,6 +67,37 @@ def default_lips(presenter_dir: str, work_dir: str, gpu: int = 0) -> LipBackend:
     return _lips
 
 
+def default_ditto_full(presenter_dir: str, image: str, work_dir: str, weights: dict, gpu: int = 0) -> LipBackend:
+    """Ditto makes the WHOLE video per name (greeting + script audio): no splice, no seam.
+
+    Ditto's own lip-sync, jaw and head motion follow the name. Each attempt uses a new
+    diffusion seed, so retries give genuinely different motion.
+    """
+    import numpy as np
+
+    from .config import PATHS
+    from .runner import run_worker
+
+    pdir, work = Path(presenter_dir), Path(work_dir)
+    rest = A.load(pdir / "rest.wav")
+
+    def _lips(tasks, attempt):
+        items = []
+        for t in tasks:
+            wav = work / f"{t['id']}_a{attempt}.wav"
+            A.save(wav, np.concatenate([A.load(t["audio"]), rest]))
+            items.append({"id": t["id"], "image": image, "audio": str(wav),
+                          "out": str(work / f"{t['id']}_a{attempt}.mp4"), "seed": 1000 * attempt + 7})
+        job = {"data_root": weights["ditto_root"], "cfg_pkl": weights["ditto_cfg"], "items": items}
+        res = run_worker("ditto", "w_ditto", job, work / f"job_a{attempt}", gpu=gpu,
+                         cwd=PATHS.repos / "ditto-talkinghead")
+        _lips.last = res
+        return {r["id"]: (r["out"] if r["ok"] else None) for r in res["results"]}
+
+    _lips.full_video = True
+    return _lips
+
+
 def _voice_round(states: list[State], tts: TTSBackend, work: Path, rest_lufs: float,
                  s: Settings, log: list) -> None:
     items = []
@@ -188,9 +219,14 @@ def process(raw_names: list[str], presenter_dir: str | Path, out_dir: str | Path
                 st.last_code = errors.LIP_MODEL_FAIL
                 continue
             cand = work / "final" / f"{task['id']}_a{attempt}.mp4"
+            full = getattr(lips, "full_video", False)
             try:
-                assemble(read_frames(mp4), task["audio"], pdir, cand, s)
-                res = run_checks(cand, task["audio"], pdir, meta, s)
+                if full:                                   # whole video already made (Ditto mode)
+                    cand.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(mp4, cand)
+                else:                                      # splice the redrawn greeting onto the rest
+                    assemble(read_frames(mp4), task["audio"], pdir, cand, s)
+                res = run_checks(cand, task["audio"], pdir, meta, s, check_join=not full)
             except Exception as e:                     # treat any assembly error as a model failure
                 st.last_code, st.metrics["error"] = errors.LIP_MODEL_FAIL, str(e)[:300]
                 continue

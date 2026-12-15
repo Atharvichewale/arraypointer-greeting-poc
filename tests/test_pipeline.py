@@ -93,3 +93,24 @@ def test_composite_removes_whole_frame_colour_drift(tmp_path):
     assert max(wall) < 0.5                                               # background = original
     x0, y0, x1, y1 = MOUTH
     assert abs(float(out[0][y0 + 5:y1 - 5, x0 + 5:x1 - 5].mean()) - float(orig[0][y0 + 5:y1 - 5, x0 + 5:x1 - 5].mean())) > 20
+
+
+def test_full_video_mode_skips_splice_and_join(tmp_path):
+    """Ditto mode: the backend returns the whole video; no splice and no join check."""
+    from greeting.video import assemble
+
+    s = Settings()
+    pdir = make_presenter(tmp_path, s)
+    inner = FakeLips(pdir, tmp_path / "lips", s)
+
+    def full(tasks, attempt):
+        out = {}
+        for t, (k, mp4) in zip(tasks, inner(tasks, attempt).items()):
+            dest = tmp_path / "full" / f"{k}_a{attempt}.mp4"
+            out[k] = str(assemble(read_frames(mp4), t["audio"], pdir, dest, s))
+        return out
+    full.full_video = True
+
+    records, _ = process(["Kavya", "Rutuja"], pdir, tmp_path / "run", FakeTTS(), full, {}, s)
+    assert all(r["status"] == "ok" for r in records), records
+    assert all("join_ssim" not in r for r in records)

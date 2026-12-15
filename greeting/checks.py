@@ -79,7 +79,7 @@ class CheckResult:
 
 
 def run_checks(final_video: str | Path, greeting_wav: str | Path, presenter_dir: str | Path,
-               meta: dict, s: Settings = SETTINGS) -> CheckResult:
+               meta: dict, s: Settings = SETTINGS, check_join: bool = True) -> CheckResult:
     pdir = Path(presenter_dir)
     n = s.intro_frames
     frames = read_frames(final_video, 0, n + 1)
@@ -93,12 +93,14 @@ def run_checks(final_video: str | Path, greeting_wav: str | Path, presenter_dir:
         return CheckResult(False, errors.LIPSYNC_FAIL, m)
 
     # 2. join: the cut should look no worse than the cut in the original presenter video
-    orig_last = read_frames(pdir / "intro.mp4", n - 1, 1)[0]
-    rest_first = read_frames(pdir / "rest.mp4", 0, 1)[0]
-    m["join_ssim"] = round(join_ssim(frames[n - 1], frames[n]), 4)
-    m["join_ssim_orig"] = round(join_ssim(orig_last, rest_first), 4)
-    if m["join_ssim"] < m["join_ssim_orig"] - s.join_ssim_drop_max:
-        return CheckResult(False, errors.JOIN_FAIL, m)
+    #    (skipped when the whole video was generated in one piece: there is no cut)
+    if check_join:
+        orig_last = read_frames(pdir / "intro.mp4", n - 1, 1)[0]
+        rest_first = read_frames(pdir / "rest.mp4", 0, 1)[0]
+        m["join_ssim"] = round(join_ssim(frames[n - 1], frames[n]), 4)
+        m["join_ssim_orig"] = round(join_ssim(orig_last, rest_first), 4)
+        if m["join_ssim"] < m["join_ssim_orig"] - s.join_ssim_drop_max:
+            return CheckResult(False, errors.JOIN_FAIL, m)
 
     # 3. loudness of the greeting speech vs the presenter's speech
     speech = A.trim(g)
