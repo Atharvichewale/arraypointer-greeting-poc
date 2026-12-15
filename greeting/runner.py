@@ -30,6 +30,9 @@ def env_vars(env: str, gpu: int | None) -> dict:
     if gpu is not None:
         e["CUDA_VISIBLE_DEVICES"] = str(gpu)
     e["PYTHONPATH"] = ":".join([str(PATHS.repo), e.get("PYTHONPATH", "")])
+    # Jupyter sets MPLBACKEND to its inline backend, which the model venvs don't have;
+    # matplotlib (imported by mediapipe, mmpose, ...) then refuses to load.
+    e["MPLBACKEND"] = "Agg"
     e.setdefault("HF_HUB_OFFLINE", "1" if os.environ.get("AP_OFFLINE") == "1" else "0")
     e.setdefault("PYTHONUNBUFFERED", "1")
     return e
