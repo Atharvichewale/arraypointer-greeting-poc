@@ -97,6 +97,9 @@ def cmd_metrics(a):
                          "resolution": f"{pr.get('width')}x{pr.get('height')}"})
             id_items.append({"id": f"{model}/{Path(img).stem}", "image": str(Path(img).resolve()),
                              "video": str(vid)})
+    if not rows:
+        raise SystemExit("No presenter videos found in out/presenter/ditto or out/presenter/echomimic. "
+                         "Run the Ditto cell first and check that it printed ok=True.")
     if id_items:
         ident = run_worker("tts", "w_identity", {"items": id_items, "every": 25}, P / "identity", gpu=a.gpu)
         by = {r["id"]: r for r in ident["results"]}
