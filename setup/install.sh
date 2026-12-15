@@ -32,14 +32,18 @@ mkvenv() {  # name python-version
 
 pipi() { uv pip install -q -p "$ENVS/$ENV/bin/python" "$@"; }
 
-# Repairs for envs installed by an earlier version of this script
-fix_existing() {
-  case "$ENV" in
-    tts|ditto|musetalk|echomimic)
-      if ! "$ENVS/$ENV/bin/python" -c "import pkg_resources" >/dev/null 2>&1; then
-        echo "[$ENV] adding setuptools<81 (pkg_resources)"; pipi "setuptools<81"
-      fi ;;
+# Packages added after the first release; installed into existing envs too (fast no-op if present)
+extras() {
+  case "$1" in
+    tts)       echo '"setuptools<81"' ;;
+    ditto)     echo 'einops "setuptools<81"' ;;
+    musetalk)  echo '"setuptools<81"' ;;
+    echomimic) echo '"setuptools<81"' ;;
   esac
+}
+fix_existing() {
+  local pk; pk="$(extras "$ENV")"
+  if [ -n "$pk" ]; then echo "[$ENV] ensuring: $pk"; eval pipi $pk; fi
 }
 
 for ENV in "$@"; do
@@ -61,7 +65,7 @@ for ENV in "$@"; do
       mkvenv ditto 3.10 || { fix_existing; continue; }
       pipi torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu121
       pipi "numpy<2" librosa tqdm filetype imageio imageio-ffmpeg opencv-python-headless \
-           scikit-image scipy cython "setuptools<81" colored "onnxruntime-gpu==1.20.2" "mediapipe==0.10.21"
+           scikit-image scipy cython "setuptools<81" colored einops "onnxruntime-gpu==1.20.2" "mediapipe==0.10.21"
       ;;
     musetalk)
       clone MuseTalk https://github.com/TMElyralab/MuseTalk "$MUSETALK_COMMIT"
