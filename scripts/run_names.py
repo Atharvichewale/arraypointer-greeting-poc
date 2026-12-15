@@ -59,6 +59,7 @@ def main():
     ap.add_argument("--mode", choices=["musetalk", "ditto"], default="musetalk",
                     help="musetalk: redraw lips on the 2.8 s greeting slot and splice; "
                          "ditto: Ditto makes the whole video per name (no splice)")
+    ap.add_argument("--ditto-gpus", default="0,1", help="GPUs to split Ditto work across (ditto mode)")
     ap.add_argument("--image", help="presenter photo for --mode ditto (default: found from the presenter video name)")
     a = ap.parse_args()
 
@@ -71,7 +72,8 @@ def main():
     if a.mode == "ditto":
         image = a.image or find_presenter_image(a.presenter)
         print("presenter image:", image)
-        make_lips = lambda d: default_ditto_full(a.presenter, image, str(d / "work" / "ditto"), w, gpu=a.lip_gpu)  # noqa: E731
+        make_lips = lambda d: default_ditto_full(a.presenter, image, str(d / "work" / "ditto"), w, gpu=a.lip_gpu,
+                                                     gpus=[int(g) for g in a.ditto_gpus.split(",")])  # noqa: E731
     else:
         make_lips = lambda d: default_lips(a.presenter, str(d / "work" / "musetalk"), gpu=a.lip_gpu)  # noqa: E731
     lips = make_lips(out)

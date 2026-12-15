@@ -67,12 +67,15 @@ def default_lips(presenter_dir: str, work_dir: str, gpu: int = 0) -> LipBackend:
     return _lips
 
 
-def default_ditto_full(presenter_dir: str, image: str, work_dir: str, weights: dict, gpu: int = 0) -> LipBackend:
+def default_ditto_full(presenter_dir: str, image: str, work_dir: str, weights: dict, gpu: int = 0,
+                       gpus: list[int] | None = None) -> LipBackend:
     """Ditto makes the WHOLE video per name (greeting + script audio): no splice, no seam.
 
     Ditto's own lip-sync, jaw and head motion follow the name. Each attempt uses a new
-    diffusion seed, so retries give genuinely different motion.
+    diffusion seed, so retries give genuinely different motion. With gpus=[0, 1] the batch
+    is split across both GPUs and run in parallel (one Ditto process per GPU).
     """
+    from concurrent.futures import ThreadPoolExecutor
     import numpy as np
 
     from .config import PATHS
@@ -88,11 +91,22 @@ def default_ditto_full(presenter_dir: str, image: str, work_dir: str, weights: d
             A.save(wav, np.concatenate([A.load(t["audio"]), rest]))
             items.append({"id": t["id"], "image": image, "audio": str(wav),
                           "out": str(work / f"{t['id']}_a{attempt}.mp4"), "seed": 1000 * attempt + 7})
-        job = {"data_root": weights["ditto_root"], "cfg_pkl": weights["ditto_cfg"], "items": items}
-        res = run_worker("ditto", "w_ditto", job, work / f"job_a{attempt}", gpu=gpu,
-                         cwd=PATHS.repos / "ditto-talkinghead")
-        _lips.last = res
-        return {r["id"]: (r["out"] if r["ok"] else None) for r in res["results"]}
+        use = [g for g in (gpus or [gpu])][: max(1, len(items))]
+        shards = [items[i::len(use)] for i in range(len(use))]
+
+        def _one(k):
+            job = {"data_root": weights["ditto_root"], "cfg_pkl": weights["ditto_cfg"], "items": shards[k]}
+            try:
+                return run_worker("ditto", "w_ditto", job, work / f"job_a{attempt}_g{use[k]}", gpu=use[k],
+                                  cwd=PATHS.repos / "ditto-talkinghead")
+            except RuntimeError as e:                 # one GPU failing must not lose the other's work
+                print(str(e)[-1500:])
+                return {"results": [{"id": it["id"], "ok": False, "out": it["out"]} for it in shards[k]]}
+
+        with ThreadPoolExecutor(len(use)) as ex:
+            results = list(ex.map(_one, range(len(use))))
+        _lips.last = results
+        return {r["id"]: (r["out"] if r["ok"] else None) for res in results for r in res["results"]}
 
     _lips.full_video = True
     return _lips

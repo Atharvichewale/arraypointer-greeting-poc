@@ -114,3 +114,29 @@ def test_full_video_mode_skips_splice_and_join(tmp_path):
     records, _ = process(["Kavya", "Rutuja"], pdir, tmp_path / "run", FakeTTS(), full, {}, s)
     assert all(r["status"] == "ok" for r in records), records
     assert all("join_ssim" not in r for r in records)
+
+
+def test_ditto_backend_splits_across_gpus(tmp_path, monkeypatch):
+    import greeting.runner as R
+    from greeting import audio as A
+    from greeting.pipeline import default_ditto_full
+    from tests.fakes import speechlike
+
+    s = Settings()
+    pdir = make_presenter(tmp_path, s)
+    calls = []
+
+    def fake_worker(env, worker, job, job_dir, gpu=0, cwd=None, timeout=None):
+        calls.append((gpu, [it["id"] for it in job["items"]]))
+        return {"results": [{"id": it["id"], "ok": gpu == 0 or it["id"] != "n3", "out": it["out"]}
+                            for it in job["items"]]}
+
+    monkeypatch.setattr(R, "run_worker", fake_worker)
+    g = A.save(tmp_path / "g.wav", A.fit_greeting(speechlike(1.0), s)[0])
+    lips = default_ditto_full(str(pdir), "p1.png", str(tmp_path / "d"), {"ditto_root": "r", "ditto_cfg": "c"},
+                              gpus=[0, 1])
+    out = lips([{"id": f"n{i}", "audio": str(g)} for i in range(5)], 1)
+    assert sorted(c[0] for c in calls) == [0, 1]                      # both GPUs used
+    assert sorted(sum((c[1] for c in calls), [])) == [f"n{i}" for i in range(5)]
+    assert out["n3"] is None and out["n0"] is not None                  # failures map back per name
+    assert lips.full_video
