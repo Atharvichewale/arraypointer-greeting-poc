@@ -75,3 +75,12 @@ class NetMonitor:
     @property
     def new_remote(self) -> list[str]:
         return sorted(self.seen - self.baseline)
+
+
+def is_public(remote: str) -> bool:
+    """True for internet addresses; False for private/link-local ones (e.g. Kaggle's 10.x network)."""
+    try:
+        ip = ipaddress.ip_address(remote.rsplit(":", 1)[0])
+        return not (ip.is_private or ip.is_link_local or ip.is_loopback)
+    except ValueError:
+        return True

@@ -10,6 +10,7 @@ Dataset and set AP_WEIGHTS=/kaggle/input/<dataset>/weights before running.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -51,14 +52,31 @@ def musetalk():
     fp = m / "face-parse-bisent"
     fp.mkdir(parents=True, exist_ok=True)
     if not (fp / "79999_iter.pth").exists():
-        subprocess.run([sys.executable, "-m", "gdown", "--id", "154JgKpzCPW82qINcVieuPH3fZ2e0P812",
+        # 1) official Google Drive file (new gdown takes the id as a positional argument)
+        subprocess.run([sys.executable, "-m", "gdown", "154JgKpzCPW82qINcVieuPH3fZ2e0P812",
                         "-O", str(fp / "79999_iter.pth")], check=False)
-        if not (fp / "79999_iter.pth").exists():
-            print("!! face-parse weight (79999_iter.pth) failed to download from Google Drive.\n"
-                  "   Download it by hand from the MuseTalk README link and put it in", fp)
+    for repo, path in [("camenduru/MuseTalk", "face-parse-bisent/79999_iter.pth"),          # 2) HF mirrors
+                       ("ManyOtherFunctions/face-parse-bisent", "79999_iter.pth")]:
+        f = fp / "79999_iter.pth"
+        if f.exists() and f.stat().st_size > 50_000_000:
+            break
+        try:
+            got = hf_hub_download(repo, path, local_dir=fp / "_mirror")
+            shutil.copy(got, f)
+            print(f"face-parse weight from mirror {repo}")
+        except Exception as e:
+            print(f"mirror {repo} failed: {e}")
+    if not ((fp / "79999_iter.pth").exists() and (fp / "79999_iter.pth").stat().st_size > 50_000_000):
+        print("!! face-parse weight (79999_iter.pth) could not be downloaded. Put it in", fp)
     if not (fp / "resnet18-5c106cde.pth").exists():
         urllib.request.urlretrieve("https://download.pytorch.org/models/resnet18-5c106cde.pth",
                                    fp / "resnet18-5c106cde.pth")
+    # S3FD face detector used by MuseTalk's preprocessing; fetch now so the run makes no downloads
+    hub = Path(os.environ.get("TORCH_HOME", Path.home() / ".cache" / "torch")) / "hub" / "checkpoints"
+    hub.mkdir(parents=True, exist_ok=True)
+    if not (hub / "s3fd-619a316812.pth").exists():
+        urllib.request.urlretrieve("https://www.adrianbulat.com/downloads/python-fan/s3fd-619a316812.pth",
+                                   hub / "s3fd-619a316812.pth")
     link(m, PATHS.repos / "MuseTalk" / "models")
 
 

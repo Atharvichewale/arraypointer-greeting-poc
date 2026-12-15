@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from greeting import names as N  # noqa: E402
 from greeting.config import PATHS, SETTINGS  # noqa: E402
-from greeting.netmon import NetMonitor  # noqa: E402
+from greeting.netmon import NetMonitor, is_public  # noqa: E402
 from greeting.pipeline import default_lips, default_tts, process, summarize  # noqa: E402
 from greeting.weights import paths as wpaths  # noqa: E402
 
@@ -84,7 +84,9 @@ def main():
     total = next((x["seconds"] for x in log if x["stage"] == "total"), None)
     summ.update(batch_seconds=total,
                 seconds_per_name_in_batch=round(total / max(1, summ["requests"]), 1) if total else None,
-                single_runs=single, outbound_connections_during_run=net.new_remote)
+                single_runs=single,
+                outbound_public_during_run=[r for r in net.new_remote if is_public(r)],
+                outbound_private_count=sum(not is_public(r) for r in net.new_remote))
     if single:
         secs = sorted(s["seconds"] for s in single)
         summ["single_p50_s"] = secs[len(secs) // 2]
