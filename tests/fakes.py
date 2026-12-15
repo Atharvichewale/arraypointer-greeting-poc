@@ -74,7 +74,7 @@ class FakeTTS:
         out_dir.mkdir(parents=True, exist_ok=True)
         takes = []
         for it in items:
-            name = it["text"].removeprefix("Hi ").rstrip(",")
+            name = it["text"].removeprefix("Hi ").split(",")[0]
             for seed in it["seeds"]:
                 secs = 3.4 if name in self.slow else 1.3 + 0.1 * (seed % 3)
                 y = np.pad(speechlike(secs, seed), (1600, 3200))

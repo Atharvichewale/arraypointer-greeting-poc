@@ -67,13 +67,16 @@ class Settings:
     takes_per_round: int = 3           # best of 3 voice takes
     max_voice_rounds: int = 3          # up to 3 rounds of new takes
     max_lip_attempts: int = 3          # up to 3 lip-sync attempts
-    name_match_min: int = 85           # rapidfuzz score for "name heard"
+    name_match_min: int = 80           # sound-alike score (names.phonetic) for "name heard"
     loudness_tol_lu: float = 2.0
     av_drift_max_s: float = 0.040
     join_ssim_drop_max: float = 0.03   # named join may be at most this much worse than the original join
     lipsync_min_corr: float = 0.25     # mouth-opening vs speech-energy correlation (calibrate in notebook 01)
     crossfade_frames: int = 3
     greeting_template: str = "Hi {name},"
+    # Chatterbox is unstable on very short text, so it says a longer sentence and we
+    # keep only "Hi <name>," (cut after the name using Whisper word timings).
+    carrier_suffix: str = " it is really nice to meet you."
     generic_greeting: str = "Hi there,"
 
     @property

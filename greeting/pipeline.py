@@ -52,7 +52,8 @@ def default_tts(voice_ref: str, weights: dict) -> TTSBackend:
     def _tts(items, out_dir):
         job = {"voice_ref": voice_ref, "chatterbox_dir": weights.get("chatterbox"),
                "asr_model": weights.get("whisper", "openai/whisper-small"),
-               "out_dir": str(out_dir), "items": items, "transcribe": True}
+               "out_dir": str(out_dir), "items": items, "transcribe": True, "word_timestamps": True,
+               "temperature": 0.6}
         return run_worker("tts", "w_tts", job, out_dir, gpu=weights.get("tts_gpu", 1))["takes"]
     return _tts
 
@@ -73,9 +74,10 @@ def _voice_round(states: list[State], tts: TTSBackend, work: Path, rest_lufs: fl
         st.voice_rounds += 1
         base = st.voice_rounds * 100
         items.append({"id": st.name.key,
-                      "text": s.greeting_template.format(name=st.name.spoken),
+                      "text": s.greeting_template.format(name=st.name.spoken) + s.carrier_suffix,
                       "seeds": [base + i for i in range(1, s.takes_per_round + 1)]})
-    rdir = work / f"tts_r{states[0].voice_rounds}"
+    _voice_round.calls = getattr(_voice_round, "calls", 0) + 1
+    rdir = work / f"tts_call{_voice_round.calls}"
     t0 = time.time()
     takes = tts(items, rdir)
     log.append({"stage": "tts", "n_names": len(items), "seconds": round(time.time() - t0, 1)})
@@ -84,11 +86,17 @@ def _voice_round(states: list[State], tts: TTSBackend, work: Path, rest_lufs: fl
         st = by_key.get(t["id"])
         if st is None:
             continue
-        ok, score = names.heard_ok(t.get("transcript") or "", st.name, s.name_match_min)
-        if not ok:
-            continue
+        y = A.load(t["wav"])
+        if t.get("words"):
+            ok, score, end = names.locate(t["words"], st.name, s.name_match_min)
+            if not ok or end is None:
+                continue
+            y = A.cut_after(y, end)              # keep "Hi <name>," only
+        else:
+            ok, score = names.heard_ok(t.get("transcript") or "", st.name, s.name_match_min)
+            if not ok:
+                continue
         try:
-            y = A.load(t["wav"])
             fitted, info = A.fit_greeting(y, s)
         except errors.GreetingError:
             st.heard_but_long = True

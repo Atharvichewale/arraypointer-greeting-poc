@@ -121,6 +121,29 @@ def fit_greeting(take: np.ndarray, s: Settings = SETTINGS, sr: int = SR) -> tupl
     return out, info
 
 
+def cut_after(y: np.ndarray, t_end: float, sr: int = SR, search_s: float = 0.15) -> np.ndarray:
+    """Cut just after time t_end, at the quietest 10 ms point within +/- search_s
+    (word timings from ASR are only accurate to ~0.1 s)."""
+    hop = max(1, int(0.01 * sr))
+    lo = max(0, int((t_end - search_s * 0.5) * sr))
+    hi = min(len(y), int((t_end + search_s) * sr))
+    if hi - lo <= hop:
+        return y[: min(len(y), int(t_end * sr))]
+    seg = y[lo:hi]
+    n = len(seg) // hop
+    rms = np.sqrt((seg[: n * hop].reshape(n, hop) ** 2).mean(axis=1))
+    # first quiet frame at/after the ASR end time; otherwise the quietest frame in the window
+    times = (lo + np.arange(n) * hop) / sr
+    quiet = np.where((rms < 0.1 * (rms.max() + 1e-9)) & (times >= t_end - 0.03))[0]
+    k = int(quiet[0]) if len(quiet) else int(np.argmin(rms))
+    cut = lo + k * hop + hop // 2
+    out = y[:cut].copy()
+    f = min(len(out), int(0.03 * sr))                 # 30 ms fade-out
+    if f > 0:
+        out[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
+    return out
+
+
 def rms_envelope(y: np.ndarray, sr: int = SR, fps: int = 25) -> np.ndarray:
     hop = sr // fps
     n = len(y) // hop

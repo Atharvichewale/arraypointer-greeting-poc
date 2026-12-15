@@ -77,20 +77,54 @@ def parse(raw: str, pronunciations: dict[str, str] | None = None) -> Name:
     return Name(display=display, spoken=spoken, key=name_key(display))
 
 
-def heard_ok(transcript: str, name: Name, min_score: int = 85) -> tuple[bool, int]:
-    """Did the ASR transcript contain the name (or its respelling)?"""
+_PHON = [("ph", "f"), ("sh", "s"), ("kh", "k"), ("th", "t"), ("dh", "d"), ("bh", "b"), ("gh", "g"),
+         ("ch", "c"), ("ck", "c"), ("q", "c"), ("k", "c"), ("x", "cs"), ("w", "v"), ("z", "s"), ("y", "i"),
+         ("oo", "u"), ("ou", "u"), ("ee", "i"), ("ea", "i"), ("aa", "a"), ("h", "")]
+
+
+def phonetic(text: str) -> str:
+    """Rough sound-alike key: 'Rootuja' == 'Rutuja', 'Katazena' ~ 'Katarzyna', 'Kavya' ~ 'Cavia'."""
+    t = re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", text.casefold()).encode("ascii", "ignore").decode())
+    for a, b in _PHON:
+        t = t.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", t)           # collapse doubled letters
+
+
+def _targets(name: Name) -> set[str]:
+    return {phonetic(name.display), phonetic(name.spoken)} - {""}
+
+
+def heard_ok(transcript: str, name: Name, min_score: int = 80) -> tuple[bool, int]:
+    """Did the ASR transcript contain the name (compared by sound, not spelling)?"""
     from rapidfuzz import fuzz
 
-    t = re.sub(r"[^\w\s]", " ", transcript.casefold())
-    words = t.split()
-    targets = {name.display.casefold(), name.spoken.casefold().replace("-", ""),
-               name.spoken.casefold().replace("-", " ")}
+    words = [w for w in re.split(r"[^\w']+", transcript.casefold()) if w]
+    cands = {phonetic("".join(words[i:j])) for i in range(len(words)) for j in range(i + 1, min(len(words), i + 3) + 1)}
     best = 0
-    for target in targets:
-        n = max(1, len(target.split()))
-        # compare against every window of n words, plus the whole transcript
-        cands = [" ".join(words[i:i + n]) for i in range(max(1, len(words) - n + 1))]
-        cands += ["".join(words[i:i + 2]) for i in range(max(0, len(words) - 1))]
+    for target in _targets(name):
         for c in cands:
-            best = max(best, int(fuzz.ratio(target.replace(" ", ""), c.replace(" ", ""))))
+            if c:
+                best = max(best, int(fuzz.ratio(target, c)))
     return best >= min_score, best
+
+
+def locate(words: list[dict], name: Name, min_score: int = 80) -> tuple[bool, int, float | None]:
+    """Find the name in ASR word timings [{'text','start','end'}].
+
+    Returns (found, score, end_time_of_name). The name must start at word 1 or 2,
+    right after the greeting, so takes like "Next slide, <name>" are rejected.
+    """
+    from rapidfuzz import fuzz
+
+    ws = [w for w in words[:4] if w.get("text") and w.get("end") is not None]
+    best, best_end = 0, None
+    for i in range(min(2, len(ws))):          # name must start as word 1 or 2 ("Hi <name>")
+        for j in range(i + 1, min(len(ws), i + 3) + 1):
+            c = phonetic("".join(w["text"] for w in ws[i:j]))
+            if not c:
+                continue
+            for target in _targets(name):
+                sc = int(fuzz.ratio(target, c))
+                if sc > best:
+                    best, best_end = sc, float(ws[j - 1]["end"])
+    return best >= min_score, best, best_end

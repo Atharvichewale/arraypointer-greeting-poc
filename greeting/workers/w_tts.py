@@ -80,9 +80,14 @@ def main(job_path, result_path):
         asr = pipeline("automatic-speech-recognition", model=job["asr_model"],
                        device=0 if device == "cuda" else -1,
                        torch_dtype=torch.float16 if device == "cuda" else torch.float32)
+        words_mode = bool(job.get("word_timestamps"))
         for t in takes:
-            r = asr(t["wav"], generate_kwargs={"language": "english", "task": "transcribe"})
+            kw = {"return_timestamps": "word"} if words_mode else {}
+            r = asr(t["wav"], generate_kwargs={"language": "english", "task": "transcribe"}, **kw)
             t["transcript"] = r["text"].strip()
+            if words_mode:
+                t["words"] = [{"text": c["text"].strip(), "start": c["timestamp"][0], "end": c["timestamp"][1]}
+                              for c in r.get("chunks", [])]
 
     Path(result_path).write_text(json.dumps({"takes": takes, "sr": sr}, indent=2))
 

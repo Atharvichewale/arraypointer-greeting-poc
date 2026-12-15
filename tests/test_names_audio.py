@@ -75,3 +75,28 @@ def test_loudness_match():
     y = speechlike(2.0) * 0.1
     out = A.match_loudness(y, -20.0)
     assert abs(A.loudness(out) - (-20.0)) < 0.5
+
+
+def test_sound_alike_matching():
+    pron = {"rutuja": "Ru-tu-ja"}
+    ok = [("Rutuja", "Hi, Rootuja!"), ("Katarzyna", "Hi Katazena!"), ("Lakshmanan", "Gilakshmanan.")]
+    bad = [("Lakshmanan", "We'll see you in the next video."), ("Jiahui", "Good job!"), ("Kavya", "Hi, Gabyo!")]
+    for n, t in ok:
+        assert names.heard_ok(t, names.parse(n, pron))[0], (n, t)
+    for n, t in bad:
+        assert not names.heard_ok(t, names.parse(n, pron))[0], (n, t)
+
+
+def test_locate_name_in_word_timings():
+    n = names.parse("Rutuja", {"rutuja": "Ru-tu-ja"})
+    w = lambda *xs: [{"text": t, "start": a, "end": b} for t, a, b in xs]  # noqa: E731
+    found, score, end = names.locate(w(("Hi", 0.0, 0.3), ("Rootuja,", 0.32, 0.9), ("it", 1.1, 1.2)), n)
+    assert found and end == 0.9
+    assert not names.locate(w(("Next", 0, .3), ("slide,", .3, .6), ("Utuja.", .6, 1.0)), n)[0]
+
+
+def test_cut_after_finds_the_pause():
+    sr = A.SR
+    y = np.concatenate([speechlike(0.8), np.zeros(int(0.2 * sr), np.float32), speechlike(1.0, 3)])
+    out = A.cut_after(y, 0.78)                    # ASR says the name ends at 0.78 s
+    assert 0.8 <= len(out) / sr <= 0.95           # cut lands in the silence, not mid-word
