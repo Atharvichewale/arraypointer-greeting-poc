@@ -35,6 +35,11 @@ def main(job_path, result_path):
     out_dir.mkdir(parents=True, exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
+    import perth
+
+    if perth.PerthImplicitWatermarker is None:   # the watermark must stay on (PoC privacy rule)
+        raise SystemExit("Perth watermarker unavailable: install 'setuptools<81' in the tts venv "
+                         "(re-run: bash setup/install.sh tts)")
     from chatterbox.tts import ChatterboxTTS
 
     if job.get("chatterbox_dir"):
