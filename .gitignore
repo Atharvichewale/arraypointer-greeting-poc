@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+out/
+*.mp4
+*.wav
+!data/*.wav
+key_map.csv
+.env

@@ -1,0 +1,12 @@
+# Core pipeline: no deep-learning framework, only audio/video/maths helpers.
+numpy<2
+scipy
+opencv-python-headless>=4.8,<5   # 4.x ships the Haar face cascade used by the checks
+scikit-image
+soundfile
+pyloudnorm
+rapidfuzz
+pandas
+huggingface_hub>=0.30
+gdown
+pytest

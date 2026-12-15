@@ -1,0 +1,73 @@
+"""End-to-end pipeline on a synthetic presenter with fake TTS / lip backends (CPU only)."""
+import json
+
+from greeting import errors, names
+from greeting.config import Settings
+from greeting.netmon import NetMonitor, established
+from greeting.pipeline import process, summarize
+from greeting.video import probe, read_frames
+from tests.fakes import FakeLips, FakeTTS, make_presenter
+
+
+def test_end_to_end(tmp_path):
+    s = Settings()
+    pdir = make_presenter(tmp_path, s)
+    meta = json.loads((pdir / "meta.json").read_text())
+    assert meta["intro_frames"] == 70
+
+    tts = FakeTTS(mumble={"Zzyx"}, slow={"Slowpoke"})
+    key = lambda n: names.parse(n).key  # noqa: E731
+    lips = FakeLips(pdir, tmp_path / "lips", s, fail_first={key("Priya")})
+    raw = ["Dr. Atharv Chewale", "Priya", "Zzyx", "Slowpoke", "", "atharv", "Mr Dr"]
+    out = tmp_path / "run"
+    with NetMonitor() as net:
+        records, log = process(raw, pdir, out, tts, lips, {}, s)
+
+    by_row = {r["row"]: r for r in records}
+    assert by_row[0]["status"] == "ok", by_row[0]
+    assert by_row[1]["status"] == "ok" and by_row[1]["lip_attempts"] == 2      # retried after a model failure
+    assert by_row[2]["code"] == errors.NAME_NOT_CLEAR and by_row[2]["voice_rounds"] == s.max_voice_rounds
+    assert by_row[3]["code"] == errors.GREETING_TOO_LONG
+    assert by_row[4]["code"] == errors.NAME_EMPTY
+    assert by_row[5]["status"] == "duplicate"
+    assert by_row[6]["code"] == errors.NAME_EMPTY
+
+    # delivered file: right length, no drift, join frame matches the original cut
+    vid = out / "videos" / f"{key('Atharv')}.mp4"
+    p = probe(vid)
+    total = meta["total_frames"]
+    assert abs(p["video_duration"] - total / s.fps) < 0.05
+    assert abs(p["audio_duration"] - p["video_duration"]) < s.av_drift_max_s
+    assert len(read_frames(vid)) == total
+    assert by_row[0]["join_ssim"] >= by_row[0]["join_ssim_orig"] - s.join_ssim_drop_max
+    assert by_row[0]["loudness_diff_lu"] <= s.loudness_tol_lu
+
+    # no name in any record or log
+    blob = json.dumps(records) + json.dumps(log)
+    for n in ["Atharv", "Priya", "Zzyx", "Slowpoke"]:
+        assert n not in blob
+
+    summ = summarize(records)
+    assert summ["ok"] == 2 and summ["duplicates"] == 1
+    assert summ["failures_by_code"][errors.NAME_EMPTY] == 2
+
+    # second run: cached, no new TTS calls
+    calls = tts.calls
+    records2, _ = process(["Atharv"], pdir, out, tts, lips, {}, s)
+    assert records2[0]["status"] == "cached" and tts.calls == calls
+    assert isinstance(net.new_remote, list) and isinstance(established(), set)
+
+
+def test_lipsync_check_catches_frozen_mouth(tmp_path):
+    """If the lip model returns the original intro (mouth not following the name), the check fails."""
+    from greeting.checks import lipsync_score
+    from greeting import audio as A
+    from tests.fakes import speechlike
+
+    s = Settings()
+    pdir = make_presenter(tmp_path, s)
+    intro = read_frames(pdir / "intro.mp4")
+    other = A.fit_greeting(speechlike(1.9, seed=99), s)[0]          # different rhythm from the intro
+    matched = A.load(pdir / "intro_original.wav")
+    assert lipsync_score(intro, matched) > 0.5
+    assert lipsync_score(intro, other) < lipsync_score(intro, matched)
